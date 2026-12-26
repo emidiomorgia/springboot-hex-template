@@ -116,6 +116,16 @@ POST /api/v1/ddd/reservations ─► CommandBus ─► thread del dbExecutor
 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MONGO_URL`, `KAFKA_BOOTSTRAP_SERVERS`, `CORS_ORIGINS` (lista separata da virgole).
 I default puntano ai container di `docker-compose.dev-runtime.yml`.
 
+## Docker
+
+```bash
+docker build -t catalog-backend src/backend      # dalla root del repository
+```
+
+Build multi-stage: non servono JDK e Maven sull'host. Il jar è diviso in strati, quindi una modifica al codice non
+ricostruisce quello delle dipendenze. Il processo gira con un utente non root; le opzioni della JVM si passano con
+`JAVA_TOOL_OPTIONS`. Lo stack completo parte con `docker compose up -d --build`.
+
 ## Test
 
 ```bash
