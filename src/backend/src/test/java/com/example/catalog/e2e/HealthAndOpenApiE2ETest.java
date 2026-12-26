@@ -18,12 +18,13 @@ class HealthAndOpenApiE2ETest extends E2ETest {
     }
 
     @Test
-    void readiness_includes_database_and_kafka() {
+    void readiness_includes_databases_and_kafka() {
         given().when().get("/actuator/health/readiness")
                 .then()
                 .statusCode(200)
                 .body("status", equalTo("UP"))
                 .body("components.db.status", equalTo("UP"))
+                .body("components.mongo.status", equalTo("UP"))
                 .body("components.kafka.status", equalTo("UP"));
     }
 
@@ -37,13 +38,20 @@ class HealthAndOpenApiE2ETest extends E2ETest {
     }
 
     @Test
-    void openapi_document_describes_products_api() {
+    void openapi_document_describes_the_api() {
         given().when().get("/v3/api-docs")
                 .then()
                 .statusCode(200)
                 .body("info.title", equalTo("Catalog API"))
                 .body("paths", hasKey("/api/v1/products"))
                 .body("paths", hasKey("/api/v1/products/{id}"))
+                .body("paths", hasKey("/api/v1/suppliers"))
+                .body("paths", hasKey("/api/v1/suppliers/{id}"))
+                .body("paths", hasKey("/api/v1/category-insights/{category}"))
+                .body("paths", hasKey("/api/v1/ddd/reservations"))
+                .body("paths", hasKey("/api/v1/ddd/reservations/{id}"))
+                .body("paths", hasKey("/api/v1/ddd/stock-items"))
+                .body("paths", hasKey("/api/v1/ddd/stock-items/{sku}"))
                 .body("paths.'/api/v1/products'.get.parameters.name",
                         hasItems("name", "category", "minPrice", "maxPrice", "active", "page", "size", "sort", "direction"));
     }

@@ -16,6 +16,20 @@ spring:
       # Lo schema e' gestito da Flyway: Hibernate verifica solo che entity e tabelle coincidano
       ddl-auto: validate
 
+  # Fornitori: gli indici sono creati all'avvio da SupplierIndexInitializer
+  mongodb:
+    uri: ${MONGO_URL:mongodb://localhost:27017}
+    database: catalog
+
+  # dbExecutor (config/ExecutorConfig): tanti thread quante le connessioni del pool Hikari (10 per default)
+  task:
+    execution:
+      pool:
+        core-size: 10
+      shutdown:
+        await-termination: true
+        await-termination-period: 10s
+
   # Integration event tra microservizi: JSON (Jackson), senza schema registry
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -49,7 +63,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,kafka
+          include: readinessState,db,mongo,kafka
 
 catalog:
   # Il frontend chiama il backend da un'altra origine: Vite in sviluppo (5173), anteprima della build (4173),
@@ -60,3 +74,10 @@ catalog:
     topics:
       product-imported: pim.product-imported.v1
       product-created: catalog.product-created.v1
+      stock-reservation: catalog.stock-reservation.v1
+  insights:
+    # Oltre questo tempo la richiesta risponde 503 INSIGHTS_TIMEOUT
+    timeout: 10s
+  reservations:
+    # Quota massima della giacenza fisica di uno SKU prenotabile da un singolo cliente, tra 0 (escluso) e 1
+    max-customer-share: 0.5

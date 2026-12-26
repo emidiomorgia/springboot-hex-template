@@ -3,8 +3,17 @@ package com.example.catalog.adapter.in.rest.exception;
 import com.example.catalog.adapter.in.rest.response.ErrorResponse;
 import com.example.catalog.adapter.in.rest.response.ValidationErrorResponse;
 import com.example.catalog.adapter.in.rest.response.ValidationErrorResponse.Violation;
+import com.example.catalog.application.exception.InsightsTimeoutException;
 import com.example.catalog.domain.exception.DuplicateSkuException;
+import com.example.catalog.domain.exception.DuplicateSupplierCodeException;
 import com.example.catalog.domain.exception.ProductNotFoundException;
+import com.example.catalog.domain.exception.SupplierNotFoundException;
+import com.example.catalog.domain.reservation.exception.DuplicateStockItemException;
+import com.example.catalog.domain.reservation.exception.ReservationNotFoundException;
+import com.example.catalog.domain.reservation.exception.StockItemNotFoundException;
+import com.example.catalog.domain.shared.ConcurrentUpdateException;
+import com.example.catalog.domain.shared.DomainException;
+import com.example.catalog.domain.shared.DomainRuleViolationException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpStatus;
@@ -35,6 +44,40 @@ public class RestExceptionHandler {
     @ExceptionHandler
     public ResponseEntity<ErrorResponse> handleDuplicateSku(DuplicateSkuException e, HttpServletRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE_SKU", e.getMessage(), request);
+    }
+
+    @ExceptionHandler
+    public ResponseEntity<ErrorResponse> handleSupplierNotFound(SupplierNotFoundException e, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, "SUPPLIER_NOT_FOUND", e.getMessage(), request);
+    }
+
+    @ExceptionHandler
+    public ResponseEntity<ErrorResponse> handleDuplicateSupplierCode(DuplicateSupplierCodeException e,
+                                                                     HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, "DUPLICATE_SUPPLIER_CODE", e.getMessage(), request);
+    }
+
+    @ExceptionHandler
+    public ResponseEntity<ErrorResponse> handleInsightsTimeout(InsightsTimeoutException e, HttpServletRequest request) {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "INSIGHTS_TIMEOUT", e.getMessage(), request);
+    }
+
+    // ------------------------------------------------------------- DDD + CQS
+
+    @ExceptionHandler({ReservationNotFoundException.class, StockItemNotFoundException.class})
+    public ResponseEntity<ErrorResponse> handleReservationNotFound(DomainException e, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, e.getCode(), e.getMessage(), request);
+    }
+
+    @ExceptionHandler({DuplicateStockItemException.class, ConcurrentUpdateException.class})
+    public ResponseEntity<ErrorResponse> handleReservationConflict(DomainException e, HttpServletRequest request) {
+        return error(HttpStatus.CONFLICT, e.getCode(), e.getMessage(), request);
+    }
+
+    /** Request corretta ma contraria a una regola di dominio. */
+    @ExceptionHandler
+    public ResponseEntity<ErrorResponse> handleRuleViolation(DomainRuleViolationException e, HttpServletRequest request) {
+        return error(HttpStatus.UNPROCESSABLE_CONTENT, e.getCode(), e.getMessage(), request);
     }
 
     @ExceptionHandler

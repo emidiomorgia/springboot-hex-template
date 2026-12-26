@@ -4,9 +4,7 @@ import com.example.catalog.adapter.out.messaging.kafka.mapper.ProductCreatedMess
 import com.example.catalog.adapter.out.messaging.kafka.message.ProductCreatedMessage;
 import com.example.catalog.application.port.out.ProductEventPublisher;
 import com.example.catalog.domain.model.Product;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -23,20 +21,19 @@ import java.util.UUID;
  * Limite noto (niente outbox): se il broker non e' raggiungibile dopo il commit l'evento si perde
  * e resta solo il log dell'errore. Per una garanzia at-least-once serve il transactional outbox.
  */
-@Slf4j
 @Component
 public class KafkaProductEventPublisher implements ProductEventPublisher {
 
-    private final KafkaTemplate<String, ProductCreatedMessage> kafkaTemplate;
+    private final KafkaEventSender sender;
     private final ProductCreatedMessageMapper mapper;
     private final Clock clock;
     private final String topic;
 
-    public KafkaProductEventPublisher(KafkaTemplate<String, ProductCreatedMessage> kafkaTemplate,
+    public KafkaProductEventPublisher(KafkaEventSender sender,
                                       ProductCreatedMessageMapper mapper,
                                       Clock clock,
                                       @Value("${catalog.kafka.topics.product-created}") String topic) {
-        this.kafkaTemplate = kafkaTemplate;
+        this.sender = sender;
         this.mapper = mapper;
         this.clock = clock;
         this.topic = topic;
@@ -60,23 +57,7 @@ public class KafkaProductEventPublisher implements ProductEventPublisher {
     }
 
     private void send(ProductCreatedMessage payload) {
-        try {
-            // Chiave = SKU: tutti gli eventi dello stesso prodotto finiscono nella stessa partizione (ordinati).
-            kafkaTemplate.send(topic, payload.data().sku(), payload)
-                    .whenComplete((result, failure) -> {
-                        if (failure != null) {
-                            logLost(payload, failure);
-                        }
-                    });
-        } catch (RuntimeException failure) {
-            // send puo' fallire anche subito (es. metadati non disponibili). Il commit e' gia' avvenuto:
-            // propagare l'errore farebbe credere al client che il prodotto non sia stato creato.
-            logLost(payload, failure);
-        }
-    }
-
-    private static void logLost(ProductCreatedMessage payload, Throwable failure) {
-        log.error("Invio di {} {} (SKU {}) fallito: evento perso",
-                payload.eventType(), payload.eventId(), payload.data().sku(), failure);
+        // Chiave = SKU: tutti gli eventi dello stesso prodotto finiscono nella stessa partizione (ordinati).
+        sender.send(topic, payload.data().sku(), payload);
     }
 }

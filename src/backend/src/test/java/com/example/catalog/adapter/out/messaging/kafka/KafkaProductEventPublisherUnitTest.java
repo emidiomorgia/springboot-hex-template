@@ -12,9 +12,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.AbstractPlatformTransactionManager;
-import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -40,7 +37,7 @@ class KafkaProductEventPublisherUnitTest {
     private static final String TOPIC = "topic";
 
     @Mock
-    KafkaTemplate<String, ProductCreatedMessage> kafkaTemplate;
+    KafkaTemplate<String, Object> kafkaTemplate;
 
     private final TransactionTemplate transaction = new TransactionTemplate(new NoOpTransactionManager());
 
@@ -48,7 +45,7 @@ class KafkaProductEventPublisherUnitTest {
 
     @BeforeEach
     void setUp() {
-        publisher = new KafkaProductEventPublisher(kafkaTemplate,
+        publisher = new KafkaProductEventPublisher(new KafkaEventSender(kafkaTemplate),
                 Mappers.getMapper(ProductCreatedMessageMapper.class), Clock.fixed(NOW, ZoneOffset.UTC), TOPIC);
     }
 
@@ -107,26 +104,5 @@ class KafkaProductEventPublisherUnitTest {
         when(kafkaTemplate.send(any(), any(), any())).thenThrow(new KafkaException("broker non raggiungibile"));
 
         assertDoesNotThrow(() -> transaction.executeWithoutResult(status -> publisher.publishCreated(product())));
-    }
-
-    /** Gestisce solo le sincronizzazioni (afterCommit, ...), senza alcuna risorsa transazionale. */
-    private static class NoOpTransactionManager extends AbstractPlatformTransactionManager {
-
-        @Override
-        protected Object doGetTransaction() {
-            return new Object();
-        }
-
-        @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) {
-        }
-
-        @Override
-        protected void doCommit(DefaultTransactionStatus status) {
-        }
-
-        @Override
-        protected void doRollback(DefaultTransactionStatus status) {
-        }
     }
 }

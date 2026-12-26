@@ -7,7 +7,7 @@ public class TestCatalogApplication {
 
     public static void main(String[] args) {
         SpringApplication.from(CatalogApplication::main)
-                .with(PostgresTestConfiguration.class, KafkaTestConfiguration.class)
+                .with(PostgresTestConfiguration.class, MongoTestConfiguration.class, KafkaTestConfiguration.class)
                 .run(args);
     }
 }
