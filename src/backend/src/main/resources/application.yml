@@ -1,0 +1,62 @@
+# I default puntano alle dipendenze di docker-compose.dev-runtime.yml (root del repository);
+# negli altri ambienti si sovrascrivono con le variabili d'ambiente.
+spring:
+  application:
+    name: catalog-hex-basic
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/catalog}
+    username: ${DB_USERNAME:catalog}
+    password: ${DB_PASSWORD:catalog}
+
+  jpa:
+    # La sessione Hibernate vive quanto la transazione, non quanto la richiesta HTTP
+    open-in-view: false
+    hibernate:
+      # Lo schema e' gestito da Flyway: Hibernate verifica solo che entity e tabelle coincidano
+      ddl-auto: validate
+
+  # Integration event tra microservizi: JSON (Jackson), senza schema registry
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${spring.application.name}
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Il payload resta in byte: la conversione da JSON avviene nel listener (config/KafkaConfig),
+      # cosi' un messaggio malformato arriva alla DLQ identico all'originale
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        # Niente header con i nomi delle classi Java: il contratto e' solo il JSON
+        spring.json.add.type.headers: false
+        # L'invio avviene sul thread della richiesta, dopo il commit: se il broker e' giu' non lo si blocca
+        # per i 60 secondi di default
+        max.block.ms: 5000
+
+# Health -> /actuator/health, /actuator/health/liveness, /actuator/health/readiness
+management:
+  endpoints:
+    web:
+      cors:
+        allowed-origins: ${catalog.cors.allowed-origins}
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db,kafka
+
+catalog:
+  # Il frontend chiama il backend da un'altra origine: Vite in sviluppo (5173), anteprima della build (4173),
+  # container nginx (3000). In produzione si restringe con CORS_ORIGINS (lista separata da virgole).
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:4173,http://localhost:3000}
+  kafka:
+    topics:
+      product-imported: pim.product-imported.v1
+      product-created: catalog.product-created.v1
