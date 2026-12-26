@@ -43,8 +43,12 @@ class KafkaTestClient implements AutoCloseable {
         }
     }
 
-    /** Rilegge il topic dall'inizio alla fine attuale e restituisce i record con la chiave richiesta. */
     List<ConsumerRecord<String, String>> records(String topic, String key) {
+        return records(topic).stream().filter(r -> key.equals(r.key())).toList();
+    }
+
+    /** Rilegge il topic dall'inizio alla fine attuale. */
+    List<ConsumerRecord<String, String>> records(String topic) {
         List<TopicPartition> partitions = consumer.partitionsFor(topic).stream()
                 .map(p -> new TopicPartition(p.topic(), p.partition()))
                 .toList();
@@ -54,11 +58,7 @@ class KafkaTestClient implements AutoCloseable {
 
         List<ConsumerRecord<String, String>> found = new ArrayList<>();
         while (partitions.stream().anyMatch(p -> consumer.position(p) < end.get(p))) {
-            consumer.poll(Duration.ofMillis(200)).forEach(r -> {
-                if (key.equals(r.key())) {
-                    found.add(r);
-                }
-            });
+            consumer.poll(Duration.ofMillis(200)).forEach(found::add);
         }
         return found;
     }

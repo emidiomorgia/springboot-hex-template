@@ -1,6 +1,7 @@
 package com.example.catalog.e2e;
 
 import com.example.catalog.KafkaTestConfiguration;
+import com.example.catalog.MongoTestConfiguration;
 import com.example.catalog.PostgresTestConfiguration;
 import io.restassured.RestAssured;
 import io.restassured.common.config.NumberReturnType;
@@ -11,11 +12,11 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 /**
- * Base dei test end-to-end: applicazione completa su una porta casuale, con PostgreSQL e Kafka in container.
+ * Base dei test end-to-end: applicazione completa su una porta casuale, con PostgreSQL, MongoDB e Kafka in container.
  * La configurazione e' identica per tutte le sottoclassi, quindi Spring riusa lo stesso contesto e gli stessi container.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({PostgresTestConfiguration.class, KafkaTestConfiguration.class})
+@Import({PostgresTestConfiguration.class, MongoTestConfiguration.class, KafkaTestConfiguration.class})
 abstract class E2ETest {
 
     @LocalServerPort
