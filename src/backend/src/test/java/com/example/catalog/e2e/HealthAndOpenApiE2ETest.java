@@ -24,6 +24,7 @@ class HealthAndOpenApiE2ETest extends E2ETest {
                 .statusCode(200)
                 .body("status", equalTo("UP"))
                 .body("components.db.status", equalTo("UP"))
+                .body("components.r2dbc.status", equalTo("UP"))
                 .body("components.mongo.status", equalTo("UP"))
                 .body("components.kafka.status", equalTo("UP"));
     }
@@ -48,6 +49,10 @@ class HealthAndOpenApiE2ETest extends E2ETest {
                 .body("paths", hasKey("/api/v1/suppliers"))
                 .body("paths", hasKey("/api/v1/suppliers/{id}"))
                 .body("paths", hasKey("/api/v1/category-insights/{category}"))
+                .body("paths", hasKey("/api/v1/reactive/products"))
+                .body("paths", hasKey("/api/v1/reactive/products/stream"))
+                .body("paths", hasKey("/api/v1/reactive/suppliers/{id}"))
+                .body("paths", hasKey("/api/v1/reactive/category-insights/{category}"))
                 .body("paths", hasKey("/api/v1/ddd/reservations"))
                 .body("paths", hasKey("/api/v1/ddd/reservations/{id}"))
                 .body("paths", hasKey("/api/v1/ddd/stock-items"))

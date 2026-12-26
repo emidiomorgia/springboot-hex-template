@@ -8,7 +8,7 @@ import lombok.Setter;
 import io.swagger.v3.oas.annotations.Parameter;
 
 /**
- * Parametri in querystring per GET /api/v1/suppliers, raccolti da Spring MVC tramite i setter.
+ * Parametri in querystring per GET /api/v1/suppliers, raccolti da Spring tramite i setter.
  * I valori iniziali dei campi sono i default dei parametri assenti.
  * Esempio: ?name=peri&country=IT&category=audio&active=true&page=0&size=20&sort=name&direction=asc
  */

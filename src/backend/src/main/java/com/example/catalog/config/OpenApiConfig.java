@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Configuration;
         version = "1.0.0",
         description = "Hexagonal Architecture: esempi di livello 1 (senza DDD e CQS) e una sezione DDD + CQS. "
                 + "Prodotti su PostgreSQL, fornitori su MongoDB, insight di categoria calcolati in parallelo; "
-                + "prenotazioni e giacenze mostrano DDD + CQS (/api/v1/ddd/...).",
+                + "prenotazioni e giacenze mostrano DDD + CQS (/api/v1/ddd/...). "
+                + "Prodotti, fornitori e insight hanno anche una versione reattiva (/api/v1/reactive/...).",
         contact = @Contact(name = "Team Catalog", email = "team@example.com")))
 public class OpenApiConfig {
 }

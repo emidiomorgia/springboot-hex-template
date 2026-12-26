@@ -1,5 +1,6 @@
 package com.example.catalog.adapter.in.rest.reservation;
 
+import com.example.catalog.adapter.in.rest.ResourceLocation;
 import com.example.catalog.adapter.in.rest.reservation.request.AdjustStockRequest;
 import com.example.catalog.adapter.in.rest.reservation.request.ChangeReservationRequest;
 import com.example.catalog.adapter.in.rest.reservation.request.PatchReservationRequest;
@@ -29,6 +30,7 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -39,7 +41,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
@@ -50,8 +51,8 @@ import java.util.concurrent.CompletionStage;
  * I command restituiscono al piu' un id; la rappresentazione nella risposta viene da una query successiva, che
  * legge lo stato confermato.
  * <p>
- * I metodi restituiscono {@link CompletionStage}: il thread della richiesta si libera subito dopo l'invio al bus e
- * Spring MVC scrive la risposta quando lo stage si completa.
+ * I metodi restituiscono {@link CompletionStage}: l'invio al bus non blocca l'event loop e
+ * WebFlux scrive la risposta quando lo stage si completa.
  */
 @RestController
 @RequestMapping(path = "/api/v1/ddd", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -98,12 +99,10 @@ public class StockReservationController {
     @ApiResponse(responseCode = "422", description = "Quota per cliente superata o merce insufficiente",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public CompletionStage<ResponseEntity<ReservationResponse>> placeReservation(
-            @Valid @RequestBody PlaceReservationRequest request) {
-        // Letto ora: la richiesta corrente e' legata a questo thread, i passi successivi girano su altri
-        var location = ServletUriComponentsBuilder.fromCurrentRequestUri().path("/{id}");
+            @Valid @RequestBody PlaceReservationRequest request, ServerHttpRequest httpRequest) {
         return commandBus.dispatch(mapper.toCommand(request))
                 .thenCompose(this::getReservation)
-                .thenApply(body -> ResponseEntity.created(location.build(body.id())).body(body));
+                .thenApply(body -> ResponseEntity.created(ResourceLocation.of(httpRequest, body.id())).body(body));
     }
 
     @PutMapping(path = "/reservations/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)

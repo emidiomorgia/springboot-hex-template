@@ -25,10 +25,10 @@
     </properties>
 
     <dependencies>
-        <!-- REST (Spring MVC) + JSON (Jackson 3) -->
+        <!-- REST (Spring WebFlux su Netty) + JSON (Jackson 3): un solo server per gli endpoint bloccanti e reattivi -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
         </dependency>
 
         <!-- Bean Validation -->
@@ -48,10 +48,25 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Persistenza documentale: Spring Data MongoDB (risorsa Supplier) -->
+        <!-- Stack reattivo: Spring Data R2DBC sullo stesso database. Hibernate resta sul driver JDBC -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-r2dbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>r2dbc-postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Persistenza documentale: Spring Data MongoDB (risorsa Supplier, API bloccante e reattiva) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-mongodb</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-mongodb-reactive</artifactId>
         </dependency>
 
         <!-- Migrazioni DB -->
@@ -80,7 +95,7 @@
         <!-- OpenAPI + Swagger UI: /v3/api-docs, /swagger-ui.html -->
         <dependency>
             <groupId>org.springdoc</groupId>
-            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
             <version>${springdoc.version}</version>
         </dependency>
 
@@ -114,6 +129,18 @@
             <artifactId>spring-boot-starter-data-mongodb-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- @DataR2dbcTest -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-r2dbc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- StepVerifier per i test di Mono e Flux -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Container di test collegati al contesto Spring con @ServiceConnection -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -123,6 +150,11 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-r2dbc</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

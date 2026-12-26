@@ -9,9 +9,13 @@ spring:
     username: ${DB_USERNAME:catalog}
     password: ${DB_PASSWORD:catalog}
 
+  # Stack reattivo: stesso database, driver non bloccante
+  r2dbc:
+    url: ${DB_REACTIVE_URL:r2dbc:postgresql://localhost:5432/catalog}
+    username: ${DB_USERNAME:catalog}
+    password: ${DB_PASSWORD:catalog}
+
   jpa:
-    # La sessione Hibernate vive quanto la transazione, non quanto la richiesta HTTP
-    open-in-view: false
     hibernate:
       # Lo schema e' gestito da Flyway: Hibernate verifica solo che entity e tabelle coincidano
       ddl-auto: validate
@@ -63,7 +67,7 @@ management:
         enabled: true
       group:
         readiness:
-          include: readinessState,db,mongo,kafka
+          include: readinessState,db,r2dbc,mongo,kafka
 
 catalog:
   # Il frontend chiama il backend da un'altra origine: Vite in sviluppo (5173), anteprima della build (4173),
@@ -74,6 +78,9 @@ catalog:
     topics:
       product-imported: pim.product-imported.v1
       product-created: catalog.product-created.v1
+      # Stack reattivo: topic propri, cosi' i due consumer non elaborano gli stessi messaggi
+      product-imported-reactive: pim.product-imported.reactive.v1
+      product-created-reactive: catalog.product-created.reactive.v1
       stock-reservation: catalog.stock-reservation.v1
   insights:
     # Oltre questo tempo la richiesta risponde 503 INSIGHTS_TIMEOUT

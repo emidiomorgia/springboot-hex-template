@@ -1,6 +1,6 @@
 # catalog-hex-basic
 
-Spring Boot 4.2 · Java 25 · Maven · PostgreSQL · Flyway · MongoDB · Kafka · springdoc-openapi · Actuator · MapStruct · Lombok
+Spring Boot 4.2 · Java 25 · Maven · WebFlux · Reactor · R2DBC · PostgreSQL · Flyway · MongoDB · Kafka · springdoc-openapi · Actuator · MapStruct · Lombok
 
 | Risorsa           | Endpoint                               | Cosa mostra                                                       |
 |-------------------|----------------------------------------|-------------------------------------------------------------------|
@@ -8,6 +8,10 @@ Spring Boot 4.2 · Java 25 · Maven · PostgreSQL · Flyway · MongoDB · Kafka 
 | Supplier          | `/api/v1/suppliers`                    | stessa struttura, ma su MongoDB                                   |
 | Category insights | `/api/v1/category-insights/{category}` | una query e un calcolo CPU bound in parallelo                     |
 | Prenotazioni      | `/api/v1/ddd/...`                      | DDD + CQS: aggregati, domain service, command/query bus, domain event |
+
+Product, Supplier e Category insights esistono in due versioni con lo stesso contratto: **bloccante** (`/api/v1/...`) e
+**reattiva** (`/api/v1/reactive/...`, vedi [Stack reattivo](#stack-reattivo)). Condividono dominio, command, query,
+mapper, tabella e collection; cambiano port, service e adapter, che nello stack reattivo stanno nei package `reactive` e `r2dbc`.
 
 ## Struttura
 
@@ -29,8 +33,9 @@ src/main/java/com/example/catalog
 │   ├── out/bus/spring              # command bus e query bus sugli eventi Spring
 │   ├── out/messaging/kafka         # invio degli eventi dopo il commit
 │   ├── out/persistence/jpa         # Spring Data JPA: entity, repository tecnico, mapper
+│   ├── out/persistence/r2dbc       # stack reattivo su PostgreSQL: Spring Data R2DBC, transazioni reattive
 │   └── out/persistence/mongo       # Spring Data MongoDB: documento, repository tecnico, indici, mapper
-└── config                          # Clock, executor, CORS, OpenAPI, gestione degli errori Kafka
+└── config                          # Clock, executor, JDBC + R2DBC, CORS, OpenAPI, gestione degli errori Kafka
 ```
 
 ## API
@@ -57,6 +62,8 @@ src/main/java/com/example/catalog
 | GET    | /api/v1/ddd/stock-items?sku=&page=&size= | 200 / 400       |
 | POST   | /api/v1/ddd/stock-items   | 201 / 400 / 409                |
 | PATCH  | /api/v1/ddd/stock-items/{sku} | 200 / 400 / 404 / 409 / 422 |
+| *      | /api/v1/reactive/products, /api/v1/reactive/suppliers, /api/v1/reactive/category-insights/{category} | stessi verbi ed esiti della versione bloccante |
+| GET    | /api/v1/reactive/products/stream, /api/v1/reactive/suppliers/stream | 200 (NDJSON) / 400; filtri e ordinamento della ricerca, senza paginazione |
 | GET    | /actuator/health, /actuator/health/liveness, /actuator/health/readiness | 200 / 503 |
 | GET    | /v3/api-docs, /swagger-ui.html | 200                       |
 
@@ -68,6 +75,8 @@ src/main/java/com/example/catalog
 | `pim.product-imported.v1.dlq` | uscita    | SKU    | messaggi scartati + header `kafka_dlt-*`  |
 | `catalog.product-created.v1`  | uscita    | SKU    | `ProductCreatedMessage` (JSON)            |
 | `catalog.stock-reservation.v1` | uscita   | id prenotazione | `StockReservationMessage` (JSON) |
+| `pim.product-imported.reactive.v1`, con `.dlq` | ingresso | SKU | come sopra, per lo stack reattivo |
+| `catalog.product-created.reactive.v1` | uscita | SKU | come sopra, per lo stack reattivo |
 
 - **Idempotenza**: uno SKU già presente viene scartato senza errore, quindi una riconsegna non crea duplicati.
 - **Messaggi non validi**: vanno subito in DLQ, con i byte originali, e il consumo prosegue.
@@ -95,16 +104,45 @@ POST /api/v1/ddd/reservations ─► CommandBus ─► thread del dbExecutor
   `CONCURRENT_UPDATE`; il client può riprovare.
 - **Bus in memoria**: nessun retry e nessuna persistenza dei messaggi.
 
+## Stack reattivo
+
+Un solo server, Netty con WebFlux, serve entrambe le versioni.
+
+| Aspetto              | Bloccante (`/api/v1/...`)                     | Reattivo (`/api/v1/reactive/...`)                        |
+|----------------------|-----------------------------------------------|----------------------------------------------------------|
+| Thread               | `webExecutor`, uno per richiesta              | event loop: non si blocca mai                            |
+| Tipi di ritorno      | valori                                        | `Mono<T>` (0..1 valore), `Flux<T>` (flusso)              |
+| PostgreSQL           | Spring Data JPA su JDBC, `ProductEntity`      | `R2dbcEntityTemplate`, `ProductRow`                      |
+| MongoDB              | `MongoTemplate`                               | `ReactiveMongoTemplate`                                  |
+| Transazione          | `@Transactional`, legata al thread            | port `ReactiveTransactions`, legata al contesto Reactor  |
+| Evento dopo il commit | `TransactionSynchronization`                 | `.delayUntil(publisher::publishCreated)` dopo la transazione |
+| Invio a Kafka        | non attende l'ack                             | la risposta HTTP attende l'ack                           |
+| Category insights    | `CompletableFuture`, due executor e `join()`  | `Mono.zip`; solo il calcolo CPU sul `cpuExecutor`        |
+
+- **Quale thread**: lo decide il tipo restituito dal controller. `Mono`, `Flux` e `CompletionStage` restano sull'event
+  loop; tutto il resto va sul `webExecutor` (`config/WebConfig`).
+- **Lazy**: un `Mono` non fa nulla finché qualcuno non si sottoscrive. Nei controller lo fa WebFlux.
+- **JDBC e R2DBC insieme**: Spring Boot li considera alternativi, quindi `config/PersistenceConfig` dichiara
+  `DataSource` e transaction manager JPA. Flyway usa JDBC.
+- **Niente repository Spring Data R2DBC**: i loro metodi sono `@Transactional` e userebbero il transaction manager di JPA.
+- **Streaming**: prodotti e fornitori vengono letti a blocchi dal database, al ritmo del client.
+- **Consumer Kafka**: attende la fine di ogni messaggio (`block()` sul thread del container Kafka, non sull'event loop)
+  per mantenere l'ordine della partizione.
+- **Disconnessione**: se il client chiude la connessione, WebFlux annulla la pipeline. Se accade tra il commit e l'invio
+  a Kafka l'evento si perde, come con il broker giù.
+
 ## Differenze rispetto alla versione Quarkus
 
 | Aspetto                | Quarkus                               | Spring Boot                                             |
 |------------------------|---------------------------------------|---------------------------------------------------------|
-| Controller             | `ProductResource` (JAX-RS)            | `ProductController` (Spring MVC)                        |
+| Controller             | `ProductResource` (JAX-RS)            | `ProductController` (Spring WebFlux)                     |
 | Ricerca                | HQL con Panache                       | `Specification` di Spring Data JPA                      |
 | Dopo il commit         | `Synchronization` JTA                 | `TransactionSynchronization`                            |
 | Fornitori              | MongoDB Panache                       | Spring Data MongoDB                                     |
 | Bus DDD + CQS          | eventi CDI asincroni, transazione propagata tra thread | eventi Spring, tutta l'unità di lavoro su un solo thread |
 | Id di tipo errato nel path | 404                               | 400 `INVALID_ARGUMENT`                                  |
+| Stack reattivo         | Mutiny, Hibernate Reactive, stessa entity | Reactor, Spring Data R2DBC, classe `ProductRow` separata |
+| Stream dei prodotti    | carica la lista e la emette           | letto a blocchi dal database                            |
 | Health                 | `/q/health/...`, elenco `checks`      | `/actuator/health/...`, mappa `components`              |
 | OpenAPI                | `/q/openapi`, `/q/swagger-ui`         | `/v3/api-docs`, `/swagger-ui.html`                      |
 | Errori di validazione  | `violations[].field` = `create.request.sku` | `violations[].field` = `sku`                      |
@@ -113,7 +151,7 @@ POST /api/v1/ddd/reservations ─► CommandBus ─► thread del dbExecutor
 
 ## Configurazione
 
-`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MONGO_URL`, `KAFKA_BOOTSTRAP_SERVERS`, `CORS_ORIGINS` (lista separata da virgole).
+`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_REACTIVE_URL` (es. `r2dbc:postgresql://localhost:5432/catalog`), `MONGO_URL`, `KAFKA_BOOTSTRAP_SERVERS`, `CORS_ORIGINS` (lista separata da virgole).
 I default puntano ai container di `docker-compose.dev-runtime.yml`.
 
 ## Test
@@ -125,5 +163,5 @@ mvn test                     # tutto: unit + persistenza + e2e
 ```
 
 - **Unit**: application service con fake in memoria; adapter con mock Mockito.
-- **Persistenza**: `@DataJpaTest` su PostgreSQL e `@DataMongoTest` su MongoDB, reali; schema di Flyway.
+- **Persistenza**: `@DataJpaTest` e `@DataR2dbcTest` su PostgreSQL e `@DataMongoTest` su MongoDB, reali; schema di Flyway.
 - **E2E** (`e2e/`): applicazione completa, HTTP reale, PostgreSQL, MongoDB e Kafka in container.

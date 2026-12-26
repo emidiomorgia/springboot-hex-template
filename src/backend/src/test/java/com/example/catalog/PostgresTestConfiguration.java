@@ -5,7 +5,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** PostgreSQL in container: {@code @ServiceConnection} sostituisce url e credenziali del datasource. */
+/** PostgreSQL in container: {@code @ServiceConnection} sostituisce url e credenziali, JDBC e R2DBC. */
 @TestConfiguration(proxyBeanMethods = false)
 public class PostgresTestConfiguration {
 

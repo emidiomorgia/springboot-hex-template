@@ -14,19 +14,19 @@ import com.example.catalog.domain.reservation.exception.StockItemNotFoundExcepti
 import com.example.catalog.domain.shared.ConcurrentUpdateException;
 import com.example.catalog.domain.shared.DomainException;
 import com.example.catalog.domain.shared.DomainRuleViolationException;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
-import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.support.WebExchangeBindException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ServerWebInputException;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,75 +37,74 @@ import java.util.stream.Stream;
 public class RestExceptionHandler {
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleNotFound(ProductNotFoundException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleNotFound(ProductNotFoundException e, ServerHttpRequest request) {
         return error(HttpStatus.NOT_FOUND, "PRODUCT_NOT_FOUND", e.getMessage(), request);
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleDuplicateSku(DuplicateSkuException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleDuplicateSku(DuplicateSkuException e, ServerHttpRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE_SKU", e.getMessage(), request);
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleSupplierNotFound(SupplierNotFoundException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleSupplierNotFound(SupplierNotFoundException e, ServerHttpRequest request) {
         return error(HttpStatus.NOT_FOUND, "SUPPLIER_NOT_FOUND", e.getMessage(), request);
     }
 
     @ExceptionHandler
     public ResponseEntity<ErrorResponse> handleDuplicateSupplierCode(DuplicateSupplierCodeException e,
-                                                                     HttpServletRequest request) {
+                                                                     ServerHttpRequest request) {
         return error(HttpStatus.CONFLICT, "DUPLICATE_SUPPLIER_CODE", e.getMessage(), request);
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleInsightsTimeout(InsightsTimeoutException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleInsightsTimeout(InsightsTimeoutException e, ServerHttpRequest request) {
         return error(HttpStatus.SERVICE_UNAVAILABLE, "INSIGHTS_TIMEOUT", e.getMessage(), request);
     }
 
     // ------------------------------------------------------------- DDD + CQS
 
     @ExceptionHandler({ReservationNotFoundException.class, StockItemNotFoundException.class})
-    public ResponseEntity<ErrorResponse> handleReservationNotFound(DomainException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleReservationNotFound(DomainException e, ServerHttpRequest request) {
         return error(HttpStatus.NOT_FOUND, e.getCode(), e.getMessage(), request);
     }
 
     @ExceptionHandler({DuplicateStockItemException.class, ConcurrentUpdateException.class})
-    public ResponseEntity<ErrorResponse> handleReservationConflict(DomainException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleReservationConflict(DomainException e, ServerHttpRequest request) {
         return error(HttpStatus.CONFLICT, e.getCode(), e.getMessage(), request);
     }
 
     /** Request corretta ma contraria a una regola di dominio. */
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleRuleViolation(DomainRuleViolationException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleRuleViolation(DomainRuleViolationException e, ServerHttpRequest request) {
         return error(HttpStatus.UNPROCESSABLE_CONTENT, e.getCode(), e.getMessage(), request);
     }
 
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e, HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e, ServerHttpRequest request) {
         return error(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", e.getMessage(), request);
     }
 
     // ------------------------------------------------ request non leggibile
 
-    /** Body assente o JSON malformato. Il dettaglio del parser resta fuori dalla risposta. */
+    /**
+     * Path param di tipo sbagliato (es. /products/abc), oppure body assente o JSON malformato. Il dettaglio del
+     * parser resta fuori dalla risposta.
+     */
     @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException e,
-                                                              HttpServletRequest request) {
+    public ResponseEntity<ErrorResponse> handleUnreadableInput(ServerWebInputException e, ServerHttpRequest request) {
+        if (e.getCause() instanceof TypeMismatchException && e.getMethodParameter() != null) {
+            return error(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT",
+                    "Invalid value for '" + e.getMethodParameter().getParameterName() + "'", request);
+        }
         return error(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Request body missing or malformed", request);
-    }
-
-    /** Path param di tipo sbagliato, es. /products/abc. */
-    @ExceptionHandler
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException e,
-                                                            HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "INVALID_ARGUMENT", "Invalid value for '" + e.getName() + "'", request);
     }
 
     // ------------------------------------------------------ Bean Validation
 
     /** Vincoli violati nel body o nella querystring. */
     @ExceptionHandler
-    public ResponseEntity<ValidationErrorResponse> handleInvalidObject(MethodArgumentNotValidException e) {
+    public ResponseEntity<ValidationErrorResponse> handleInvalidObject(WebExchangeBindException e) {
         return violations(e.getBindingResult().getFieldErrors().stream().map(RestExceptionHandler::violation));
     }
 
@@ -140,8 +139,8 @@ public class RestExceptionHandler {
     }
 
     private static ResponseEntity<ErrorResponse> error(HttpStatus status, String code, String message,
-                                                       HttpServletRequest request) {
+                                                       ServerHttpRequest request) {
         return ResponseEntity.status(status)
-                .body(new ErrorResponse(status.value(), code, message, request.getRequestURI(), Instant.now()));
+                .body(new ErrorResponse(status.value(), code, message, request.getPath().value(), Instant.now()));
     }
 }

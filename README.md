@@ -7,7 +7,7 @@ Template di architettura esagonale con Spring Boot, PostgreSQL, MongoDB e Kafka.
 
 - [x] Base del progetto e Product bloccante (REST, PostgreSQL, Kafka)
 - [x] Supplier su MongoDB, Category insights, sezione DDD + CQS
-- [ ] Stack reattivo (WebFlux, Spring Data R2DBC)
+- [x] Stack reattivo (WebFlux, Spring Data R2DBC)
 - [ ] Frontend, immagini Docker e documentazione completa
 
 ## Come avviare

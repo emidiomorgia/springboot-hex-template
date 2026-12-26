@@ -17,6 +17,15 @@ import java.util.concurrent.Executors;
 public class ExecutorConfig {
 
     /**
+     * Controller bloccanti: un thread per richiesta, come il pool di un servlet container. Senza, girerebbero
+     * sull'event loop e una query lenta fermerebbe tutte le altre richieste.
+     */
+    @Bean
+    public ThreadPoolTaskExecutor webExecutor(ThreadPoolTaskExecutorBuilder builder) {
+        return builder.threadNamePrefix("web-worker-").corePoolSize(200).build();
+    }
+
+    /**
      * Operazioni I/O bound sul database: query di Category insights e messaggi dei bus.
      * Dimensioni e arresto si configurano con {@code spring.task.execution.*}.
      */
